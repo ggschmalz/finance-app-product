@@ -1,0 +1,93 @@
+name: E2E Playwright Automation & Multi-Agent Self-Healing
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      test_filter:
+        description: 'Filtro específico de teste (opcional, ex: auth.spec.ts)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+  pull-requests: write
+  id-token: write # Necessário para autenticação OIDC com AWS
+
+jobs:
+  e2e-automation-and-healing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: 📥 Checkout do Repositório
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 🐍 Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: 📦 Instalar Dependências do Sistema de Self-Healing
+        run: |
+          python -m pip install --upgrade pip
+          pip install google-genai openai requests
+
+      - name: 🟢 Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: automation/package.json
+
+      - name: 📦 Instalar Dependências do Playwright
+        working-directory: automation
+        run: |
+          npm install
+          npx playwright install --with-deps chromium
+
+      - name: 🚀 Executar Suíte E2E com Orquestrador de Self-Healing
+        id: run_e2e
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          LLM_PROVIDER: ${{ secrets.LLM_PROVIDER || 'gemini' }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          AUTO_CREATE_PR: 'true'
+          CI: 'true'
+        run: |
+          python -m self_healing.cli --test "${{ github.event.inputs.test_filter }}"
+
+      - name: ☁️ Configurar Credenciais AWS
+        if: always()
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-region: ${{ secrets.AWS_REGION || 'us-east-1' }}
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        continue-on-error: true
+
+      - name: 📤 Upload de Relatórios e Evidências para o AWS S3
+        if: always()
+        run: |
+          if [ -n "${{ secrets.AWS_S3_BUCKET }}" ]; then
+            echo "Enviando relatórios e evidências para o AWS S3..."
+            aws s3 sync automation/playwright-report/ s3://${{ secrets.AWS_S3_BUCKET }}/runs/${{ github.run_id }}/playwright-report/
+          else
+            echo "AWS_S3_BUCKET não configurado. Pulando upload para o S3."
+          fi
+        continue-on-error: true
+
+      - name: 📁 Publicar Artefatos do Playwright no GitHub Actions
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-run-${{ github.run_id }}
+          path: automation/playwright-report/
+          retention-days: 14
