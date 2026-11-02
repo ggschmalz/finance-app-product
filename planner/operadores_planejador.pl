@@ -37,6 +37,13 @@
 :- dynamic moeda_anterior/1.
 :- dynamic idioma_sistema/2.
 :- dynamic idioma_anterior/1.
+:- dynamic fatura_cartao/6.
+:- dynamic fatura_removida/2.
+:- dynamic gasto_cartao/7.
+:- dynamic gasto_removido/2.
+:- dynamic faturas_atualizadas/1.
+:- dynamic faturas_desatualizadas/1.
+:- dynamic dashboard_com_cartao_consolidado/2.
 
 % ------------------------------------------------------------------------------
 % Modulo 1: Autenticacao e Sessao (AUT)
@@ -175,6 +182,59 @@ operador(configurar_moeda_idioma(Usuario, NovaMoeda, NovoIdioma),
     [autenticado(Usuario), tela_ativa(Usuario, settings)],
     [moeda_padrao(Usuario, NovaMoeda), idioma_sistema(Usuario, NovoIdioma)],
     [moeda_anterior(Usuario), idioma_anterior(Usuario)]
+).
+
+% ------------------------------------------------------------------------------
+% Modulo 6: Gestao de Cartoes de Credito e Faturas (CRD)
+% ------------------------------------------------------------------------------
+
+% US-CRD-01: Criar Fatura de Cartao
+operador(criar_fatura_cartao(Usuario, FaturaId, Desc, Vencimento),
+    [autenticado(Usuario), permissao_operacional(Usuario), dados_fatura_validos(Desc, Vencimento)],
+    [fatura_cartao(FaturaId, Usuario, Desc, Vencimento, pendente, 0.0), faturas_desatualizadas(Usuario)],
+    []
+).
+
+% US-CRD-02: Consultar Faturas de Cartao
+operador(consultar_faturas_cartao(Usuario),
+    [autenticado(Usuario), permissao_operacional(Usuario), tela_ativa(Usuario, credit_cards), faturas_desatualizadas(Usuario)],
+    [faturas_atualizadas(Usuario)],
+    [faturas_desatualizadas(Usuario)]
+).
+
+% US-CRD-03: Alternar Status de Liquidacao da Fatura
+operador(alternar_status_fatura(Usuario, FaturaId, StatusAntigo, NovoStatus),
+    [autenticado(Usuario), permissao_operacional(Usuario), fatura_cartao(FaturaId, Usuario, Desc, Vencimento, StatusAntigo, Total)],
+    [fatura_cartao(FaturaId, Usuario, Desc, Vencimento, NovoStatus, Total)],
+    [fatura_cartao(FaturaId, Usuario, Desc, Vencimento, StatusAntigo, Total)]
+).
+
+% US-CRD-04: Excluir Fatura de Cartao
+operador(excluir_fatura_cartao(Usuario, FaturaId),
+    [autenticado(Usuario), permissao_operacional(Usuario), fatura_cartao(FaturaId, Usuario, Desc, Vencimento, Status, Total)],
+    [fatura_removida(FaturaId, Usuario), faturas_desatualizadas(Usuario)],
+    [fatura_cartao(FaturaId, Usuario, Desc, Vencimento, Status, Total)]
+).
+
+% US-CRD-05: Lancar Gasto na Fatura
+operador(lancar_gasto_fatura(Usuario, FaturaId, GastoId, Desc, Valor, Cat, Data),
+    [autenticado(Usuario), permissao_operacional(Usuario), fatura_cartao(FaturaId, Usuario, FDesc, Vencimento, Status, TotalAntigo), dados_gasto_validos(Desc, Valor, Cat, Data)],
+    [gasto_cartao(GastoId, FaturaId, Usuario, Desc, Valor, Cat, Data), fatura_cartao(FaturaId, Usuario, FDesc, Vencimento, Status, TotalNovo), faturas_desatualizadas(Usuario)],
+    [fatura_cartao(FaturaId, Usuario, FDesc, Vencimento, Status, TotalAntigo)]
+).
+
+% US-CRD-06: Excluir Gasto da Fatura
+operador(excluir_gasto_fatura(Usuario, FaturaId, GastoId, Valor),
+    [autenticado(Usuario), permissao_operacional(Usuario), fatura_cartao(FaturaId, Usuario, FDesc, Vencimento, Status, TotalAntigo), gasto_cartao(GastoId, FaturaId, Usuario, Desc, Valor, Cat, Data)],
+    [gasto_removido(GastoId, FaturaId), fatura_cartao(FaturaId, Usuario, FDesc, Vencimento, Status, TotalNovo), faturas_desatualizadas(Usuario)],
+    [gasto_cartao(GastoId, FaturaId, Usuario, Desc, Valor, Cat, Data), fatura_cartao(FaturaId, Usuario, FDesc, Vencimento, Status, TotalAntigo)]
+).
+
+% US-CRD-07: Apropriar Faturas no Dashboard (Regime M+1)
+operador(apropriar_faturas_dashboard(Usuario, Ano),
+    [autenticado(Usuario), permissao_operacional(Usuario), tela_ativa(Usuario, dashboard), faturas_atualizadas(Usuario)],
+    [dashboard_com_cartao_consolidado(Usuario, Ano)],
+    [dashboard_desatualizado(Usuario)]
 ).
 
 % ------------------------------------------------------------------------------

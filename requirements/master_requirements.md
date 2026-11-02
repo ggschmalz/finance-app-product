@@ -36,6 +36,8 @@ Os módulos a seguir delimitam as fronteiras operacionais do sistema e configura
    Processa agregações anuais de receitas e despesas, gera séries temporais de evolução mensal, distribui gastos por categoria, integra cotações de moedas internacionais em tempo real e calcula oráculos contábeis de liquidez.
 5. **Módulo 5 - Customização, Preferências e Internacionalização (CFG):**  
    Controla a experiência do usuário, englobando alternância de tema (Claro/Escuro), seleção de paleta visual (Padrão, Lavanda, Verde), moeda corrente de exibição (BRL, USD, EUR) e internacionalização dinâmica (Português/Inglês).
+6. **Módulo 6 - Gestão de Cartões de Crédito e Faturas (CRD):**  
+   Centraliza o controle orçamentário de gastos via cartão de crédito em faturas mensais delimitadas por data de vencimento (`due_date`), gerenciando compras individuais, recálculo contínuo do total acumulado, status de pagamento (Pendente/Pago) e apropriação por regime de competência de vencimento ($M+1$) no Dashboard.
 
 ---
 
@@ -48,11 +50,16 @@ Glossário canônico de termos técnicos e jargões de negócio, estruturado par
 - **Papel `STANDARD` (Padrão / Operacional):** Usuário habilitado a gerenciar exclusivamente suas próprias transações financeiras e visualizar seus dashboards analíticos.
 - **Papel `ADMIN` (Administrador):** Usuário com prerrogativas totais no sistema, incluindo a visualização da listagem global de usuários, promoção/rebaixamento de papéis e exclusão definitiva de contas.
 - **JWT (*JSON Web Token*):** Padrão de token utilizado para autorização stateless, subdividido em `access token` (curta duração, autoriza requisições) e `refresh token` (longa duração, utilizado para renovar o access token).
-- **Isolamento de Inquilino (*Tenant Isolation*):** Garantia arquitetural de que um usuário nunca poderá ler, alterar ou deletar registros de transações pertencentes a outro usuário, mesmo fornecendo identificadores diretos na URL.
+- **Isolamento de Inquilino (*Tenant Isolation*):** Garantia arquitetural de que um usuário nunca poderá ler, alterar ou deletar registros de transações ou faturas pertencentes a outro usuário, mesmo fornecendo identificadores diretos na URL.
 - **Transação (`Transaction`):** Registro financeiro unitário caracterizado por valor monetário, tipo (`INCOME` ou `EXPENSE`), data de competência, categoria e subcategoria opcional.
 - **Receita (`INCOME`):** Entrada monetária positiva que incrementa o saldo líquido.
 - **Despesa (`EXPENSE`):** Saída monetária que decrementa o saldo líquido.
 - **Saldo Líquido / Balanço (*Balance*):** Diferença matemática exata entre a soma de todas as receitas e a soma de todas as despesas em um determinado período ($\text{Balance} = \sum \text{Income} - \sum \text{Expense}$).
+- **Fatura de Cartão (`CreditCardInvoice`):** Agrupador contábil de despesas de cartão associado a um usuário, com identificador descritivo, data de vencimento (`due_date`) e indicador de liquidação (`is_paid`).
+- **Gasto de Cartão (`CreditCardTransaction`):** Despesa monetária individual efetuada via cartão de crédito e vinculada a uma fatura específica, caracterizada por descrição, categoria, valor e data efetiva da compra.
+- **Data de Vencimento (`due_date`):** Data limite para pagamento de uma fatura de cartão. Define o momento exato em que a despesa acumulada da fatura impacta o saldo e a evolução mensal do Dashboard.
+- **Regime de Competência por Vencimento ($M+1$):** Princípio contábil onde os gastos ocorridos no mês da compra não debitam o caixa imediatamente, sendo apropriados como saída financeira no mês e ano do vencimento da fatura.
+- **Status de Liquidação da Fatura:** Estado operacional binário da fatura: `Pendente` (`is_paid = false`) ou `Pago` (`is_paid = true`).
 - **Formulário Sujo (*Dirty Form*):** Estado da interface gráfica no qual o usuário alterou pelo menos um campo de entrada sem submeter ou cancelar formalmente a operação, exigindo modal de confirmação antes do descarte.
 - **Oráculo de Teste (*Test Oracle*):** Mecanismo determinístico utilizado para verificar se o comportamento real do SUT coincide com o comportamento esperado de negócio.
 
@@ -287,6 +294,60 @@ Diretrizes e políticas operacionais para orientação dos **Agentes de Execuç�
 
 ---
 
+### 6.6. Módulo 6: Gestão de Cartões de Crédito e Faturas (CRD)
+
+#### Requisitos Funcionais (RF)
+- **RF-CRD-01 (Criação de Fatura de Cartão):** O sistema deve permitir que o usuário crie uma nova fatura de cartão de crédito fornecendo descrição identificadora e data de vencimento.
+  - *Pré-condições:* Usuário autenticado com papel `STANDARD` ou `ADMIN`.
+  - *Ação:* Envio de requisição `POST /api/credit-cards/invoices/` com payload contendo `description` e `due_date`.
+  - *Pós-condições:* Fatura persistida no banco vinculada ao usuário logado com `is_paid = false`.
+  - *Oráculo de Teste:* Status HTTP `201 Created`; objeto retornado contém `id`, `description`, `due_date`, `is_paid = false`, `total_amount = 0.0` e array vazio `transactions = []`.
+- **RF-CRD-02 (Listagem de Faturas com Resumo e Total Acumulado):** O sistema deve listar todas as faturas do usuário autenticado, ordenadas de forma decrescente pela data de vencimento, com seus respectivos totais calculados e status de liquidação.
+  - *Pré-condições:* Usuário autenticado.
+  - *Ação:* Requisição `GET /api/credit-cards/invoices/` ou navegação até a rota `/credit-cards`.
+  - *Pós-condições:* Renderização dos cartões de fatura exibindo título, data de vencimento formatada, badge de status (Pendente ou Pago) e valor total acumulado.
+  - *Oráculo de Teste:* Status HTTP `200 OK`; cada item possui campo `total_amount` equivalente à soma exata das transações vinculadas; faturas pertencentes a outros usuários não são retornadas.
+- **RF-CRD-03 (Alternância de Status de Liquidação da Fatura):** O sistema deve permitir alternar o status de pagamento da fatura entre "Pendente" e "Pago" com um único clique.
+  - *Pré-condições:* Fatura existente pertencente ao usuário.
+  - *Ação:* Envio de requisição `PATCH /api/credit-cards/invoices/<id>/` com `{"is_paid": true}` ou `{"is_paid": false}`.
+  - *Pós-condições:* Campo `is_paid` atualizado no banco; interface atualiza visualmente o badge (`Pago` em verde ou `Pendente` em amarelo) e o texto do botão de ação.
+  - *Oráculo de Teste:* Status HTTP `200 OK`; resposta reflete o novo valor booleano de `is_paid`.
+- **RF-CRD-04 (Exclusão de Fatura de Cartão):** O sistema deve permitir a remoção definitiva de uma fatura, excluindo em cascata todos os gastos atrelados a ela.
+  - *Pré-condições:* Fatura existente pertencente ao usuário.
+  - *Ação:* Envio de requisição `DELETE /api/credit-cards/invoices/<id>/`.
+  - *Pós-condições:* Registro da fatura e seus gastos associados removidos do banco.
+  - *Oráculo de Teste:* Status HTTP `204 No Content`; tentativa subsequente de acesso retorna `404 Not Found`.
+- **RF-CRD-05 (Lançamento de Gastos na Fatura):** O sistema deve permitir que o usuário adicione gastos individuais a uma fatura, informando descrição, valor, categoria e data da compra.
+  - *Pré-condições:* Fatura criada e acessada na rota `/credit-cards/invoice/:id`.
+  - *Ação:* Envio de requisição `POST /api/credit-cards/transactions/` com payload `{ "invoice": "<id>", "description": "...", "amount": 0.00, "category": "...", "date": "YYYY-MM-DD" }`.
+  - *Pós-condições:* Gasto persistido; total acumulado da fatura atualizado imediatamente na interface e na API.
+  - *Oráculo de Teste:* Status HTTP `201 Created`; o valor do cabeçalho da fatura e do card na listagem incrementa exatamente no montante do gasto adicionado.
+- **RF-CRD-06 (Edição e Exclusão de Gastos de Cartão):** O sistema deve permitir a modificação dos dados de um gasto ou sua exclusão definitiva de dentro da fatura.
+  - *Pré-condições:* Gasto existente em fatura do usuário logado.
+  - *Ação:* Requisição `PATCH /api/credit-cards/transactions/<id>/` para edição ou `DELETE /api/credit-cards/transactions/<id>/` para exclusão.
+  - *Pós-condições:* Registro atualizado ou removido; total da fatura recalculado determinística e reativamente.
+  - *Oráculo de Teste:* `200 OK` na edição e `204 No Content` na exclusão; linha correspondente na tabela é atualizada ou removida.
+- **RF-CRD-07 (Apropriação Contábil no Dashboard por Regime de Vencimento):** O sistema deve consolidar o total de despesas de cartões de crédito no Dashboard anual e mensal de acordo com a data de vencimento da fatura (`invoice__due_date`), e não pela data em que as compras individuais foram efetuadas.
+  - *Pré-condições:* Usuário autenticado acessando `/dashboard` com faturas com vencimento no ano consultado.
+  - *Ação:* Requisição `GET /api/dashboard/?year=YYYY`.
+  - *Pós-condições:* 
+    1. O somatório de todas as faturas do ano é adicionado ao `total_expense` anual e subtraído do `balance`.
+    2. O montante de cada fatura é somado à despesa do mês correspondente ao seu vencimento (`due_date__month`) na série temporal `monthly_evolution`.
+    3. Caso existam gastos com cartão no ano, a categoria `"Cartão de Crédito"` é incluída na lista `category_distribution` com o total anual correspondente.
+  - *Oráculo de Teste:* Status HTTP `200 OK`; resposta contém `category_distribution` incluindo `{"category": "Cartão de Crédito", "amount": <total>}` e evolução mensal reflete o gasto no mês do vencimento.
+
+#### Regras de Negócio (RN)
+- **RN-CRD-01 (Isolamento Estrito de Faturas e Gastos - Multi-tenancy):** Uma fatura e suas transações vinculadas pertencem exclusivamente ao usuário que as criou. Nenhuma requisição direta por ID de outro usuário deve ser autorizada (`404 Not Found` no ViewSet).
+- **RN-CRD-02 (Regime de Competência Financeira por Vencimento / Regra $M+1$):** Compras com cartão não debitam o caixa operacional na data do evento de consumo. O impacto financeiro no balanço e relatórios orçamentários do usuário é diferido para a competência da data de vencimento (`due_date`).
+- **RN-CRD-03 (Recálculo Determinístico do Total da Fatura):** O valor `total_amount` retornado pela fatura deve ser calculado como a soma exata $\sum \text{amount}$ de suas transações associadas (`card_transactions`), garantindo consistência com duas casas decimais.
+- **RN-CRD-04 (Independência de Liquidação e Novos Lançamentos):** O status `is_paid = true` funciona como controle visual e operacional do usuário, não bloqueando a inserção ou edição de novos lançamentos na fatura caso haja lançamentos tardios.
+
+#### Restrições Técnicas (RT)
+- **RT-CRD-01 (Integridade Referencial com Cascade Delete):** A entidade `CreditCardTransaction` deve possuir chave estrangeira para `CreditCardInvoice` com cláusula `on_delete=models.CASCADE`. A entidade `CreditCardInvoice` deve possuir chave estrangeira para `auth_user` também com `models.CASCADE`.
+- **RT-CRD-02 (Validação e Precisão Decimal):** Os valores monetários dos lançamentos de cartão devem respeitar precisão decimal exata (`DecimalField(max_digits=10, decimal_places=2)`) no backend e máscara de moeda brasileira no frontend.
+
+---
+
 ## 7. Matriz de Rastreabilidade e Seletores Semânticos para Agentes de Teste
 
 A tabela abaixo correlaciona os requisitos funcionais aos seletores semânticos canônicos (`data-testid`), rotas, componentes correspondentes e estratégias resilientes para Playwright/MCP, servindo como base para geração de scripts e auto-reparo (*self-healing*) por agentes autônomos:
@@ -326,6 +387,13 @@ A tabela abaixo correlaciona os requisitos funcionais aos seletores semânticos 
 | **RF-CFG-01** | `/settings` | `Settings.tsx` | Botão Dark Mode: `button:has-text("SOL"), button:has-text("LUA")` | — |
 | **RF-CFG-03** | `/settings` | `Settings.tsx` | Select `#currency` | — |
 | **RF-CFG-04** | `/settings` | `Settings.tsx` | Select `#language` | — |
+| **RF-CRD-01** | `/credit-cards` | `CreditCardPage.tsx` | `[data-testid="btn-new-invoice"]` | `POST /api/credit-cards/invoices/` |
+| **RF-CRD-02** | `/credit-cards` | `CreditCardPage.tsx` | `[data-testid="invoice-card"]` / `[data-testid="invoice-total"]` | `GET /api/credit-cards/invoices/` |
+| **RF-CRD-03** | `/credit-cards` | `CreditCardPage.tsx` | `[data-testid="btn-toggle-payment"]` | `PATCH /api/credit-cards/invoices/<id>/` |
+| **RF-CRD-04** | `/credit-cards` | `CreditCardPage.tsx` | `[data-testid="btn-delete-invoice"]` | `DELETE /api/credit-cards/invoices/<id>/` |
+| **RF-CRD-05** | `/credit-cards/invoice/:id` | `InvoiceDetailPage.tsx` | `[data-testid="btn-new-card-expense"]` | `POST /api/credit-cards/transactions/` |
+| **RF-CRD-06** | `/credit-cards/invoice/:id` | `InvoiceDetailPage.tsx` | `[data-testid="btn-edit-expense"]` / `[data-testid="btn-delete-expense"]` | `PATCH\|DELETE /api/credit-cards/transactions/<id>/` |
+| **RF-CRD-07** | `/dashboard` | `Dashboard.tsx` | `[data-testid="card-category-credit-card"]` | `GET /api/dashboard/?year=YYYY` |
 
 ---
 
@@ -352,3 +420,23 @@ Para subsidiar o raciocínio formal do **Agente Planejador Simbólico (Prolog / 
 - **Pré-condições:** `[autenticado(Usuario), transacao(Id, Usuario, Desc, Valor, Tipo, Cat, SubCat, Data)]`
 - **Adições:** `[transacao_removida(Id, Usuario), resumo_desatualizado(Usuario)]`
 - **Remoções:** `[transacao(Id, Usuario, Desc, Valor, Tipo, Cat, SubCat, Data)]`
+
+### 8.5. Operador: `criar_fatura_cartao(Usuario, FaturaId, Desc, Vencimento)`
+- **Pré-condições:** `[autenticado(Usuario), permissao_operacional(Usuario), dados_fatura_validos(Desc, Vencimento)]`
+- **Adições:** `[fatura_cartao(FaturaId, Usuario, Desc, Vencimento, pendente, 0.0), total_faturas_desatualizado(Usuario)]`
+- **Remoções:** `[]`
+
+### 8.6. Operador: `lancar_gasto_cartao(Usuario, FaturaId, GastoId, Desc, Valor, Cat, Data)`
+- **Pré-condições:** `[autenticado(Usuario), fatura_cartao(FaturaId, Usuario, FDesc, Vencimento, Status, TotalAntigo), dados_gasto_cartao_validos(Desc, Valor, Cat, Data)]`
+- **Adições:** `[gasto_cartao(GastoId, FaturaId, Desc, Valor, Cat, Data), fatura_cartao(FaturaId, Usuario, FDesc, Vencimento, Status, TotalNovo)]`
+- **Remoções:** `[fatura_cartao(FaturaId, Usuario, FDesc, Vencimento, Status, TotalAntigo)]`
+
+### 8.7. Operador: `alternar_status_fatura(Usuario, FaturaId, StatusAntigo, NovoStatus)`
+- **Pré-condições:** `[autenticado(Usuario), fatura_cartao(FaturaId, Usuario, Desc, Vencimento, StatusAntigo, Total)]`
+- **Adições:** `[fatura_cartao(FaturaId, Usuario, Desc, Vencimento, NovoStatus, Total)]`
+- **Remoções:** `[fatura_cartao(FaturaId, Usuario, Desc, Vencimento, StatusAntigo, Total)]`
+
+### 8.8. Operador: `excluir_fatura_cartao(Usuario, FaturaId)`
+- **Pré-condições:** `[autenticado(Usuario), fatura_cartao(FaturaId, Usuario, Desc, Vencimento, Status, Total)]`
+- **Adições:** `[fatura_removida(FaturaId, Usuario), total_faturas_desatualizado(Usuario)]`
+- **Remoções:** `[fatura_cartao(FaturaId, Usuario, Desc, Vencimento, Status, Total)]`

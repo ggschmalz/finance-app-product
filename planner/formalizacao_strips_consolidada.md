@@ -25,7 +25,14 @@ Este documento consolida os **17 Operadores Lógicos STRIPS** derivados das Hist
 | **US-DSH-03** | `obter_cotacoes_cambio(Usuario, Moeda1, Moeda2)` | Obtenção de cotações comerciais USD/EUR com fallback |
 | **US-CFG-01** | `alternar_tema_aparencia(Usuario, ModoEscuro, PaletaCores)` | Seleção de Dark Mode e paleta de cores |
 | **US-CFG-02** | `configurar_moeda_idioma(Usuario, NovaMoeda, NovoIdioma)` | Parametrização regional de moeda e idioma |
-| **AUX-NAV-01** | `navegar_para_tela(Usuario, TelaOrigem, TelaDestino)` | Navegação entre telas do sistema (transactions, dashboard, settings) |
+| **US-CRD-01** | `criar_fatura_cartao(Usuario, FaturaId, Desc, Vencimento)` | Cadastro de nova fatura de cartão com data de vencimento |
+| **US-CRD-02** | `consultar_faturas_cartao(Usuario)` | Listagem de faturas e visualização de totais acumulados |
+| **US-CRD-03** | `alternar_status_fatura(Usuario, FaturaId, StatusAntigo, NovoStatus)` | Transição de status da fatura entre Pendente e Pago |
+| **US-CRD-04** | `excluir_fatura_cartao(Usuario, FaturaId)` | Exclusão definitiva de fatura e remoção em cascata dos gastos |
+| **US-CRD-05** | `lancar_gasto_fatura(Usuario, FaturaId, GastoId, Desc, Valor, Cat, Data)` | Inclusão de compra na fatura e recálculo reativo do total |
+| **US-CRD-06** | `excluir_gasto_fatura(Usuario, FaturaId, GastoId, Valor)` | Remoção individual de item da fatura com abatimento do valor |
+| **US-CRD-07** | `apropriar_faturas_dashboard(Usuario, Ano)` | Consolidação contábil no Dashboard por regime de vencimento (M+1) |
+| **AUX-NAV-01** | `navegar_para_tela(Usuario, TelaOrigem, TelaDestino)` | Navegação entre telas do sistema (transactions, dashboard, settings, credit_cards) |
 
 ---
 
@@ -287,7 +294,109 @@ operador(configurar_moeda_idioma(Usuario, NovaMoeda, NovoIdioma),
 
 ---
 
-## 6. Operador Auxiliar de Navegação (NAV)
+## 6. Operadores do Módulo de Cartões de Crédito e Faturas (CRD)
+
+### 6.1. Operador: `criar_fatura_cartao(Usuario, FaturaId, Desc, Vencimento)`
+* **História de Uso Referenciada:** US-CRD-01
+* **Pré-condições:** `[autenticado(Usuario), permissao_operacional(Usuario), dados_fatura_validos(Desc, Vencimento)]`
+* **Pós-condições (Adições):** `[fatura_cartao(FaturaId, Usuario, Desc, Vencimento, pendente, 0.0), faturas_desatualizadas(Usuario)]`
+* **Pós-condições (Remoções):** `[]`
+
+```prolog
+operador(criar_fatura_cartao(Usuario, FaturaId, Desc, Vencimento),
+    [autenticado(Usuario), permissao_operacional(Usuario), dados_fatura_validos(Desc, Vencimento)],
+    [fatura_cartao(FaturaId, Usuario, Desc, Vencimento, pendente, 0.0), faturas_desatualizadas(Usuario)],
+    []
+).
+```
+
+### 6.2. Operador: `consultar_faturas_cartao(Usuario)`
+* **História de Uso Referenciada:** US-CRD-02
+* **Pré-condições:** `[autenticado(Usuario), permissao_operacional(Usuario), tela_ativa(Usuario, credit_cards), faturas_desatualizadas(Usuario)]`
+* **Pós-condições (Adições):** `[faturas_atualizadas(Usuario)]`
+* **Pós-condições (Remoções):** `[faturas_desatualizadas(Usuario)]`
+
+```prolog
+operador(consultar_faturas_cartao(Usuario),
+    [autenticado(Usuario), permissao_operacional(Usuario), tela_ativa(Usuario, credit_cards), faturas_desatualizadas(Usuario)],
+    [faturas_atualizadas(Usuario)],
+    [faturas_desatualizadas(Usuario)]
+).
+```
+
+### 6.3. Operador: `alternar_status_fatura(Usuario, FaturaId, StatusAntigo, NovoStatus)`
+* **História de Uso Referenciada:** US-CRD-03
+* **Pré-condições:** `[autenticado(Usuario), permissao_operacional(Usuario), fatura_cartao(FaturaId, Usuario, Desc, Vencimento, StatusAntigo, Total)]`
+* **Pós-condições (Adições):** `[fatura_cartao(FaturaId, Usuario, Desc, Vencimento, NovoStatus, Total)]`
+* **Pós-condições (Remoções):** `[fatura_cartao(FaturaId, Usuario, Desc, Vencimento, StatusAntigo, Total)]`
+
+```prolog
+operador(alternar_status_fatura(Usuario, FaturaId, StatusAntigo, NovoStatus),
+    [autenticado(Usuario), permissao_operacional(Usuario), fatura_cartao(FaturaId, Usuario, Desc, Vencimento, StatusAntigo, Total)],
+    [fatura_cartao(FaturaId, Usuario, Desc, Vencimento, NovoStatus, Total)],
+    [fatura_cartao(FaturaId, Usuario, Desc, Vencimento, StatusAntigo, Total)]
+).
+```
+
+### 6.4. Operador: `excluir_fatura_cartao(Usuario, FaturaId)`
+* **História de Uso Referenciada:** US-CRD-04
+* **Pré-condições:** `[autenticado(Usuario), permissao_operacional(Usuario), fatura_cartao(FaturaId, Usuario, Desc, Vencimento, Status, Total)]`
+* **Pós-condições (Adições):** `[fatura_removida(FaturaId, Usuario), faturas_desatualizadas(Usuario)]`
+* **Pós-condições (Remoções):** `[fatura_cartao(FaturaId, Usuario, Desc, Vencimento, Status, Total)]`
+
+```prolog
+operador(excluir_fatura_cartao(Usuario, FaturaId),
+    [autenticado(Usuario), permissao_operacional(Usuario), fatura_cartao(FaturaId, Usuario, Desc, Vencimento, Status, Total)],
+    [fatura_removida(FaturaId, Usuario), faturas_desatualizadas(Usuario)],
+    [fatura_cartao(FaturaId, Usuario, Desc, Vencimento, Status, Total)]
+).
+```
+
+### 6.5. Operador: `lancar_gasto_fatura(Usuario, FaturaId, GastoId, Desc, Valor, Cat, Data)`
+* **História de Uso Referenciada:** US-CRD-05
+* **Pré-condições:** `[autenticado(Usuario), permissao_operacional(Usuario), fatura_cartao(FaturaId, Usuario, FDesc, Vencimento, Status, TotalAntigo), dados_gasto_validos(Desc, Valor, Cat, Data)]`
+* **Pós-condições (Adições):** `[gasto_cartao(GastoId, FaturaId, Usuario, Desc, Valor, Cat, Data), fatura_cartao(FaturaId, Usuario, FDesc, Vencimento, Status, TotalNovo), faturas_desatualizadas(Usuario)]`
+* **Pós-condições (Remoções):** `[fatura_cartao(FaturaId, Usuario, FDesc, Vencimento, Status, TotalAntigo)]`
+
+```prolog
+operador(lancar_gasto_fatura(Usuario, FaturaId, GastoId, Desc, Valor, Cat, Data),
+    [autenticado(Usuario), permissao_operacional(Usuario), fatura_cartao(FaturaId, Usuario, FDesc, Vencimento, Status, TotalAntigo), dados_gasto_validos(Desc, Valor, Cat, Data)],
+    [gasto_cartao(GastoId, FaturaId, Usuario, Desc, Valor, Cat, Data), fatura_cartao(FaturaId, Usuario, FDesc, Vencimento, Status, TotalNovo), faturas_desatualizadas(Usuario)],
+    [fatura_cartao(FaturaId, Usuario, FDesc, Vencimento, Status, TotalAntigo)]
+).
+```
+
+### 6.6. Operador: `excluir_gasto_fatura(Usuario, FaturaId, GastoId, Valor)`
+* **História de Uso Referenciada:** US-CRD-06
+* **Pré-condições:** `[autenticado(Usuario), permissao_operacional(Usuario), fatura_cartao(FaturaId, Usuario, FDesc, Vencimento, Status, TotalAntigo), gasto_cartao(GastoId, FaturaId, Usuario, Desc, Valor, Cat, Data)]`
+* **Pós-condições (Adições):** `[gasto_removido(GastoId, FaturaId), fatura_cartao(FaturaId, Usuario, FDesc, Vencimento, Status, TotalNovo), faturas_desatualizadas(Usuario)]`
+* **Pós-condições (Remoções):** `[gasto_cartao(GastoId, FaturaId, Usuario, Desc, Valor, Cat, Data), fatura_cartao(FaturaId, Usuario, FDesc, Vencimento, Status, TotalAntigo)]`
+
+```prolog
+operador(excluir_gasto_fatura(Usuario, FaturaId, GastoId, Valor),
+    [autenticado(Usuario), permissao_operacional(Usuario), fatura_cartao(FaturaId, Usuario, FDesc, Vencimento, Status, TotalAntigo), gasto_cartao(GastoId, FaturaId, Usuario, Desc, Valor, Cat, Data)],
+    [gasto_removido(GastoId, FaturaId), fatura_cartao(FaturaId, Usuario, FDesc, Vencimento, Status, TotalNovo), faturas_desatualizadas(Usuario)],
+    [gasto_cartao(GastoId, FaturaId, Usuario, Desc, Valor, Cat, Data), fatura_cartao(FaturaId, Usuario, FDesc, Vencimento, Status, TotalAntigo)]
+).
+```
+
+### 6.7. Operador: `apropriar_faturas_dashboard(Usuario, Ano)`
+* **História de Uso Referenciada:** US-CRD-07
+* **Pré-condições:** `[autenticado(Usuario), permissao_operacional(Usuario), tela_ativa(Usuario, dashboard), faturas_atualizadas(Usuario)]`
+* **Pós-condições (Adições):** `[dashboard_com_cartao_consolidado(Usuario, Ano)]`
+* **Pós-condições (Remoções):** `[dashboard_desatualizado(Usuario)]`
+
+```prolog
+operador(apropriar_faturas_dashboard(Usuario, Ano),
+    [autenticado(Usuario), permissao_operacional(Usuario), tela_ativa(Usuario, dashboard), faturas_atualizadas(Usuario)],
+    [dashboard_com_cartao_consolidado(Usuario, Ano)],
+    [dashboard_desatualizado(Usuario)]
+).
+```
+
+---
+
+## 7. Operador Auxiliar de Navegação (NAV)
 
 ### 6.1. Operador: `navegar_para_tela(Usuario, TelaOrigem, TelaDestino)`
 * **História de Uso Referenciada:** Operador de Suporte Transversal
