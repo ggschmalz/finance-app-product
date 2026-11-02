@@ -86,6 +86,24 @@ Entidade contábil central da aplicação.
   - `date`: DateField (data de competência do lançamento).
   - `created_at`: DateTimeField gerado automaticamente no insert (`auto_now_add=True`).
 
+#### C. Modelo `CreditCardInvoice` (Fatura de Cartão)
+Entidade agrupadora de despesas de cartão com base no ciclo de fechamento/vencimento mensal.
+- **Campos:**
+  - `user`: Chave estrangeira (`ForeignKey`) para `User` (`related_name='card_invoices'`).
+  - `due_date`: DateField (data de vencimento que define o impacto no fluxo de caixa e Dashboard).
+  - `is_paid`: BooleanField (`default=False`), indicando liquidação da fatura.
+  - `description`: CharField (até 255 caracteres, ex.: "Fatura Agosto/2026").
+  - `created_at`: DateTimeField (`auto_now_add=True`).
+
+#### D. Modelo `CreditCardTransaction` (Lançamento na Fatura de Cartão)
+Despesa individual contraída pelo cartão de crédito pertencente a uma fatura específica.
+- **Campos:**
+  - `invoice`: Chave estrangeira (`ForeignKey`) para `CreditCardInvoice` (`related_name='card_transactions'`, `on_delete=models.CASCADE`).
+  - `description`: CharField (até 255 caracteres).
+  - `amount`: DecimalField (`max_digits=10`, `decimal_places=2`).
+  - `category`: CharField (até 100 caracteres).
+  - `date`: DateField (data real da realização da compra).
+
 ### 3.3. Permissões Customizadas (`transactions/permissions.py`)
 1. **`IsAdminUser`:** Concede acesso somente a usuários autenticados cujo perfil associado seja `profile.role == 'ADMIN'`.
 2. **`IsStandardOrAdmin`:** Concede acesso a usuários autenticados cujo papel seja `STANDARD` ou `ADMIN`. **Bloqueia expressamente** usuários com perfil `UNASSIGNED` (retornando status HTTP 403 Forbidden).
@@ -101,7 +119,16 @@ Entidade contábil central da aplicação.
 | `GET` | `/api/transactions/<id>/` | `IsStandardOrAdmin` | Detalhes de uma transação específica pertencente ao usuário. | `200 OK`, `404 Not Found` |
 | `PUT/PATCH` | `/api/transactions/<id>/` | `IsStandardOrAdmin` | Atualização completa ou parcial de uma transação do usuário. | `200 OK`, `400 Bad Request`, `404 Not Found` |
 | `DELETE` | `/api/transactions/<id>/` | `IsStandardOrAdmin` | Remoção definitiva da transação. | `204 No Content`, `404 Not Found` |
-| `GET` | `/api/dashboard/` | `IsStandardOrAdmin` | Métricas agregadas. Aceita parâmetro query `?year=YYYY` (padrão: ano corrente). Retorna: `summary` (`total_income`, `total_expense`, `balance`), `monthly_evolution` (12 meses com receitas e despesas), `category_distribution` (gastos agregados por categoria). | `200 OK`, `403 Forbidden` |
+| `GET` | `/api/credit-cards/invoices/` | `IsStandardOrAdmin` | Listagem das faturas do usuário logado ordenadas por `-due_date`. Retorna lista contendo `id`, `description`, `due_date`, `is_paid`, `total_amount` e `transactions`. | `200 OK`, `401 Unauthorized`, `403 Forbidden` |
+| `POST` | `/api/credit-cards/invoices/` | `IsStandardOrAdmin` | Cria nova fatura vinculada ao usuário. Payload: `description`, `due_date`. | `201 Created`, `400 Bad Request`, `403 Forbidden` |
+| `GET` | `/api/credit-cards/invoices/<id>/` | `IsStandardOrAdmin` | Consulta detalhada de uma fatura específica e suas compras. | `200 OK`, `404 Not Found` |
+| `PATCH` | `/api/credit-cards/invoices/<id>/` | `IsStandardOrAdmin` | Atualização parcial da fatura (ex.: alternar `is_paid`). | `200 OK`, `400 Bad Request`, `404 Not Found` |
+| `DELETE` | `/api/credit-cards/invoices/<id>/` | `IsStandardOrAdmin` | Exclusão definitiva de fatura e remoção em cascata dos gastos vinculados. | `204 No Content`, `404 Not Found` |
+| `GET` | `/api/credit-cards/transactions/` | `IsStandardOrAdmin` | Lista gastos de cartão do usuário. Aceita query param `?invoice=<invoice_id>`. | `200 OK`, `401 Unauthorized` |
+| `POST` | `/api/credit-cards/transactions/` | `IsStandardOrAdmin` | Lança gasto na fatura. Payload: `invoice`, `description`, `amount`, `category`, `date`. | `201 Created`, `400 Bad Request` |
+| `PATCH` | `/api/credit-cards/transactions/<id>/` | `IsStandardOrAdmin` | Edição de um gasto de cartão existente. | `200 OK`, `400 Bad Request`, `404 Not Found` |
+| `DELETE` | `/api/credit-cards/transactions/<id>/` | `IsStandardOrAdmin` | Exclusão individual de gasto de cartão. | `204 No Content`, `404 Not Found` |
+| `GET` | `/api/dashboard/` | `IsStandardOrAdmin` | Métricas agregadas. Aceita parâmetro query `?year=YYYY` (padrão: ano corrente). Consolida receitas/despesas de transações ordinárias e soma despesas de faturas de cartão no mês de seu respectivo vencimento (`invoice__due_date`), inserindo a categoria "Cartão de Crédito" em `category_distribution`. Retorna: `summary` (`total_income`, `total_expense`, `balance`), `monthly_evolution` (12 meses com receitas e despesas agregadas), `category_distribution`. | `200 OK`, `403 Forbidden` |
 | `GET` | `/api/users/` | `IsAdminUser` | Listagem administrativa de todos os usuários cadastrados e seus perfis/papéis. | `200 OK`, `403 Forbidden` |
 | `GET` | `/api/users/<id>/` | `IsAdminUser` | Consulta detalhada do usuário e perfil. | `200 OK`, `404 Not Found` |
 | `PATCH` | `/api/users/<id>/` | `IsAdminUser` | Atualização de papel administrativo. Payload: `{"role": "STANDARD" | "ADMIN" | "UNASSIGNED"}`. | `200 OK`, `400 Bad Request`, `403 Forbidden` |
@@ -129,6 +156,8 @@ Entidade contábil central da aplicação.
 / (Rotas Privadas Protegidas - Requer Autenticação e role != UNASSIGNED)
 ├── /                       -> Redireciona / renderiza Transactions (Gestão de Lançamentos)
 ├── /dashboard              -> Dashboard Analítico com gráficos ApexCharts e resumos
+├── /credit-cards           -> Visão de Faturas de Cartão (Listagem, Status, Totais)
+├── /credit-cards/invoice/:id -> Detalhamento e Gestão de Compras da Fatura
 ├── /settings               -> Configurações de Usuário (Moeda, Idioma, Tema)
 └── /waiting                -> Tela de Bloqueio Amigável (usuários com role UNASSIGNED)
 
@@ -185,6 +214,17 @@ O sistema adota a taxonomia oficial de categorias e subcategorias:
 - Seletor de Moeda: Suporte a Real (`R$`), Dólar (`$`) e Euro (`€`), persistido no `currencyService`.
 - Seletor de Idioma: Alternância dinâmica entre Português (`pt`) e Inglês (`en`) via `i18n`.
 
+#### F. Página de Cartões de Crédito (`/credit-cards` - `CreditCardPage.tsx`)
+- `data-testid="btn-new-invoice"`: Botão para abrir modal de criação de fatura (`Modal.tsx`).
+- `data-testid="invoice-card"`: Card representativo de cada fatura com título, data de vencimento formatada e montante total.
+- `data-testid="btn-toggle-payment"`: Botão de ação rápida para alternar entre "Marcar como Pago" e "Marcar como Pendente".
+- Botão "Ver Detalhes" para navegar até `/credit-cards/invoice/:id`.
+
+#### G. Página de Detalhes da Fatura (`/credit-cards/invoice/:id` - `InvoiceDetailPage.tsx`)
+- Header com descrição da fatura, total acumulado e data de vencimento.
+- `data-testid="btn-new-card-expense"`: Botão para abrir modal de lançamento de gasto com máscara monetária.
+- Tabela com listagem de despesas (descrição, categoria, data e valor monetário formatado) e ações de editar e excluir por item.
+
 ---
 
 ## 5. Matriz de Cenários Críticos para Automação de Testes e Agentes
@@ -203,6 +243,7 @@ A tabela a seguir consolida os principais fluxos operacionais que devem ser cobe
 | **TC-08** | Prevenção de Descarte | E2E | Usuário preenche formulário, altera dados e clica fora ou no botão fechar. | Modal `ConfirmModal` é exibido advertindo sobre alterações não salvas antes de fechar. |
 | **TC-09** | Resiliência & Self-Healing | E2E (Agêntico) | Simulação de alteração cosmética em seletor de classe/botão no DOM do React. | Agente intercepta falha, consulta árvore de acessibilidade/DOM, auto-repara o localizador e conclui o teste com êxito. |
 | **TC-10** | Internacionalização | E2E | Troca de idioma para Inglês em `/settings`. | Todos os cabeçalhos, títulos de tabelas e botões renderizam os textos correspondentes em inglês. |
+| **TC-11** | Cartão de Crédito e Regime M+1 | E2E & API | Criação de fatura com vencimento em Fevereiro e lançamento de compras efetuadas em Janeiro. | Total acumulado na fatura; no `/dashboard`, Janeiro não exibe a despesa e Fevereiro exibe a categoria "Cartão de Crédito" agregada. |
 
 ---
 
