@@ -13,7 +13,7 @@
 
 ## 3. Critérios de Aceitação
 1. **Cenário 1: Cadastro bem-sucedido de nova fatura de cartão**
-   - **Dado que** o usuário está na tela `/credit-cards` e clica no botão `[data-testid="btn-new-invoice"]`,
+   - **Dado que** o usuário está na tela `/credit-cards` e clica no botão com rótulo "Adicionar Fatura" (`[data-testid="btn-new-invoice"]`),
    - **Quando** o modal abre com o título "Nova Fatura de Cartão",
    - **E** o usuário preenche a descrição com "Fatura Setembro 2026",
    - **E** define a data de vencimento como "2026-10-10",
@@ -41,9 +41,14 @@
 ## 4. Passos de Teste (Setup Inicial)
 1. Autenticar no sistema com usuário habilitado (`STANDARD`).
 2. Navegar para a página `/credit-cards`.
-3. Clicar no botão `[data-testid="btn-new-invoice"]` (ou botão com texto "Nova Fatura").
+3. Clicar no botão com rótulo "Adicionar Fatura" (`[data-testid="btn-new-invoice"]`), que substituiu o rótulo legado "Nova Fatura".
 4. No campo de descrição, digitar `"Fatura Setembro 2026"`.
 5. No campo de data de vencimento, selecionar `"2026-10-10"`.
 6. Clicar no botão `"Criar Fatura"`.
 7. Validar resposta da API com status HTTP `201 Created`.
 8. Validar que o card `"Fatura Setembro 2026"` está visível na tela exibindo vencimento `"10/10/2026"`, badge `"Pendente"` e valor `"R$ 0.00"`.
+
+## 5. Histórico de Evolução de Requisitos (RFCs)
+- **RFC-UI-CRD-01 (Padronização Visual de Ações):**
+  - O botão de abertura do modal de cadastro de faturas teve sua label atualizada de `"Nova Fatura"` para `"Adicionar Fatura"` para alinhamento com a padronização do Design System do produto.
+  - O atributo semântico `[data-testid="btn-new-invoice"]` foi mantido como contrato estável de acessibilidade e automação de testes.
