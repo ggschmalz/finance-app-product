@@ -114,6 +114,20 @@
         "specifications/credit_cards/STRIPS_US-CRD-07_apropriar_faturas_dashboard.md"
       ],
       "requirements": ["RF-CRD-01", "RF-CRD-02", "RF-CRD-03", "RF-CRD-04", "RF-CRD-05", "RF-CRD-06", "RF-CRD-07", "RN-CRD-01", "RN-CRD-02", "RN-CRD-03", "RN-CRD-04"]
+    },
+    "homepage.spec.ts": {
+      "module": "homepage",
+      "module_name": "Recepção, Navegação e Homepage",
+      "spec_dir": "specifications/homepage",
+      "user_stories": [
+        "specifications/homepage/US-HOM-01_recepcao_navegacao_homepage.md",
+        "specifications/homepage/US-HOM-02_reordenacao_menu_lateral.md"
+      ],
+      "strips_operators": [
+        "specifications/homepage/STRIPS_US-HOM-01_acessar_homepage.md",
+        "specifications/homepage/STRIPS_US-HOM-02_navegar_menu_lateral.md"
+      ],
+      "requirements": ["RF-HOM-01", "RF-HOM-02", "RF-HOM-03", "RF-HOM-04", "RN-HOM-01", "RN-HOM-02", "RN-HOM-03"]
     }
   }
 }

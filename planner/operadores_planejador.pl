@@ -44,6 +44,11 @@
 :- dynamic faturas_atualizadas/1.
 :- dynamic faturas_desatualizadas/1.
 :- dynamic dashboard_com_cartao_consolidado/2.
+:- dynamic saudacao_exibida/1.
+:- dynamic cards_funcionais_visiveis/2.
+:- dynamic atalho_disponivel/2.
+:- dynamic item_menu_ativo/1.
+:- dynamic item_menu_autorizado/2.
 
 % ------------------------------------------------------------------------------
 % Modulo 1: Autenticacao e Sessao (AUT)
@@ -245,4 +250,22 @@ operador(navegar_para_tela(Usuario, TelaOrigem, TelaDestino),
     [autenticado(Usuario), permissao_operacional(Usuario), tela_ativa(Usuario, TelaOrigem)],
     [tela_ativa(Usuario, TelaDestino)],
     [tela_ativa(Usuario, TelaOrigem)]
+).
+
+% ------------------------------------------------------------------------------
+% Modulo 7: Recepcao, Navegacao e Homepage (HOM)
+% ------------------------------------------------------------------------------
+
+% US-HOM-01: Acessar Homepage com Recepcao Customizada por Papel
+operador(acessar_homepage(Usuario, Papel),
+    [autenticado(Usuario), permissao_operacional(Usuario), papel(Usuario, Papel)],
+    [tela_ativa(Usuario, homepage), saudacao_exibida(Usuario), cards_funcionais_visiveis(Usuario, Papel), atalho_disponivel(Usuario, dashboard), atalho_disponivel(Usuario, transacoes), atalho_disponivel(Usuario, cartoes_credito), atalho_disponivel(Usuario, configuracoes)],
+    [tela_ativa(Usuario, TelaAnterior)]
+).
+
+% US-HOM-02: Navegar Menu Lateral com Ordenacao Estrita
+operador(navegar_menu_lateral(Usuario, Origem, Destino),
+    [autenticado(Usuario), permissao_operacional(Usuario), tela_ativa(Usuario, Origem), item_menu_autorizado(Usuario, Destino)],
+    [tela_ativa(Usuario, Destino), item_menu_ativo(Destino)],
+    [tela_ativa(Usuario, Origem), item_menu_ativo(Origem)]
 ).
