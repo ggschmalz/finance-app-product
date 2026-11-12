@@ -38,6 +38,8 @@ Os módulos a seguir delimitam as fronteiras operacionais do sistema e configura
    Controla a experiência do usuário, englobando alternância de tema (Claro/Escuro), seleção de paleta visual (Padrão, Lavanda, Verde), moeda corrente de exibição (BRL, USD, EUR) e internacionalização dinâmica (Português/Inglês).
 6. **Módulo 6 - Gestão de Cartões de Crédito e Faturas (CRD):**  
    Centraliza o controle orçamentário de gastos via cartão de crédito em faturas mensais delimitadas por data de vencimento (`due_date`), gerenciando compras individuais, recálculo contínuo do total acumulado, status de pagamento (Pendente/Pago) e apropriação por regime de competência de vencimento ($M+1$) no Dashboard.
+7. **Módulo 7 - Recepção, Navegação e Homepage (HOM):**  
+   Centraliza a experiência de entrada do usuário através de uma Homepage de recepção com saudação personalizada e catálogo de cards navegáveis de acordo com o papel RBAC (`STANDARD` / `ADMIN`), estabelecendo ainda a padronização e ordenação estrita da hierarquia do menu lateral de navegação.
 
 ---
 
@@ -348,6 +350,47 @@ Diretrizes e políticas operacionais para orientação dos **Agentes de Execuç�
 
 ---
 
+### 6.7. Módulo 7: Recepção, Navegação e Homepage (HOM)
+
+#### Requisitos Funcionais (RF)
+- **RF-HOM-01 (Homepage como Rota de Entrada Pós-Autenticação):** Ao concluir a autenticação com sucesso, qualquer usuário com papel ativo (`STANDARD` ou `ADMIN`) deve ser direcionado para a rota raiz `/`, que passa a renderizar exclusivamente a Homepage de recepção do sistema.
+  - *Pré-condições:* Usuário autenticado com `role != 'UNASSIGNED'`.
+  - *Ação:* Navegação inicial ou redirecionamento pós-login para `/`.
+  - *Pós-condições:* Renderização da Homepage de boas-vindas contendo catálogo visual de funcionalidades.
+  - *Oráculo de Teste:* Rota atual é `/`; cabeçalho de boas-vindas com nome do usuário e catálogo de cards funcionais visíveis.
+- **RF-HOM-02 (Recepção e Catálogo Customizado por Papel RBAC):** O catálogo de funcionalidades na Homepage deve adaptar-se estritamente ao nível de permissão do usuário autenticado.
+  - *Pré-condições:* Usuário autenticado.
+  - *Ação:* Renderização da tela `/`.
+  - *Pós-condições (STANDARD):* Renderiza exatamente 4 cards operacionais: Relatório (`/dashboard`), Transações (`/transactions`), Cartões de Crédito (`/credit-cards`) e Configurações (`/settings`). O card de Usuários (`/users`) é omitido do DOM.
+  - *Pós-condições (ADMIN):* Renderiza os 4 cards operacionais padrão mais o card administrativo em destaque de Gestão de Usuários (`/users`).
+  - *Oráculo de Teste:* Se `role == 'STANDARD'`, `[data-testid="card-users"]` não existe. Se `role == 'ADMIN'`, `[data-testid="card-users"]` é visível e interativo.
+- **RF-HOM-03 (Navegação Reativa por Cards da Homepage):** Cada card renderizado na Homepage deve funcionar como elemento interativo que conduz o usuário de forma imediata à rota correspondente.
+  - *Pré-condições:* Usuário na Homepage `/`.
+  - *Ação:* Clique em qualquer card de funcionalidade.
+  - *Pós-condições:* Roteamento para a URL de destino e ativação do item correspondente no menu lateral.
+  - *Oráculo de Teste:* A URL do navegador transiciona para o destino esperado sem falhas ou loops de redirecionamento.
+- **RF-HOM-04 (Ordenação Estrita do Menu Lateral de Navegação):** O menu lateral (Sidebar) deve apresentar obrigatoriamente a seguinte ordenação top-down de itens de navegação:
+  1. `Página Inicial` (`/`)
+  2. `Relatório` (`/dashboard`)
+  3. `Transações` (`/transactions`)
+  4. `Cartões de crédito` (`/credit-cards`)
+  5. `Usuários` (`/users` - condicional: visível apenas para `ADMIN`)
+  6. `Configurações` (`/settings`)
+  - *Pré-condições:* Usuário autenticado com componente `Layout` renderizado.
+  - *Ação:* Renderização dos itens de navegação na Sidebar (`nav`).
+  - *Oráculo de Teste:* A ordem dos rótulos dos elementos `a` dentro de `nav` coincide exatamente com a sequência canônica.
+
+#### Regras de Negócio (RN)
+- **RN-HOM-01 (Isolamento de Visibilidade e Proteção Administrativa):** Usuários do perfil `STANDARD` jamais devem ter visibilidade de atalhos, cards ou menus que direcionem para `/users`, reforçando a barreira visual complementar à regra `RN-USR-02`.
+- **RN-HOM-02 (Padronização da Rota de Lançamentos Financeiros):** A gestão operacional de receitas e despesas passa a ser acessível canonicamente pela rota dedicada `/transactions`, reservando a raiz `/` para a recepção da Homepage.
+- **RN-HOM-03 (Previsibilidade e Consistência da Navegação):** A sequência do menu lateral deve permanecer idêntica em todas as páginas da aplicação, em modo desktop e em dispositivos móveis, sem variações dinâmicas de ordem entre sessões.
+
+#### Restrições Técnicas (RT)
+- **RT-HOM-01 (Componentização Desacoplada da Homepage):** A Homepage deve ser implementada em componente dedicado (`src/pages/Home.tsx`), desacoplada da lógica interna de listagem de transações (`Transactions.tsx`).
+- **RT-HOM-02 (Array Centralizado de Navegação):** O array `navItems` no `Layout.tsx` deve centralizar a definição e a ordem dos itens de menu, aplicando a filtragem condicional do item `/users` via validação da role sem alterar a precedência dos demais itens.
+
+---
+
 ## 7. Matriz de Rastreabilidade e Seletores Semânticos para Agentes de Teste
 
 A tabela abaixo correlaciona os requisitos funcionais aos seletores semânticos canônicos (`data-testid`), rotas, componentes correspondentes e estratégias resilientes para Playwright/MCP, servindo como base para geração de scripts e auto-reparo (*self-healing*) por agentes autônomos:
@@ -360,7 +403,7 @@ A tabela abaixo correlaciona os requisitos funcionais aos seletores semânticos 
 | **RF-USR-02** | `/users` | `Users.tsx` | Linhas da listagem: `table tbody tr` | `GET /api/users/` |
 | **RF-USR-03** | `/users` | `Users.tsx` | `select` de papel na linha (`window.confirm` tratado via `page.on('dialog')`) | `PATCH /api/users/<id>/` |
 | **RF-USR-04** | `/users` | `Users.tsx` | Botão `Excluir` na linha (`window.confirm` tratado via `page.on('dialog')`) | `DELETE /api/users/<id>/` |
-| **RF-TRN-01** | `/` | `Transactions.tsx` | `[data-testid="btn-new-transaction"]` | `POST /api/transactions/` |
+| **RF-TRN-01** | `/transactions` | `Transactions.tsx` | `[data-testid="btn-new-transaction"]` | `POST /api/transactions/` |
 | **RF-TRN-01** | Modal | `TransactionForm.tsx` | `[data-testid="transaction-form"]` | `POST /api/transactions/` |
 | **RF-TRN-01** | Modal | `TransactionForm.tsx` | `[data-testid="input-description"]` | — |
 | **RF-TRN-01** | Modal | `TransactionForm.tsx` | `[data-testid="input-amount"]` | — |
@@ -369,20 +412,20 @@ A tabela abaixo correlaciona os requisitos funcionais aos seletores semânticos 
 | **RF-TRN-01** | Modal | `TransactionForm.tsx` | `[data-testid="select-subcategory"]` | — |
 | **RF-TRN-01** | Modal | `TransactionForm.tsx` | `[data-testid="radio-income"]` / `[data-testid="radio-expense"]` | — |
 | **RF-TRN-01** | Modal | `TransactionForm.tsx` | `[data-testid="submit-button"]` | `POST /api/transactions/` |
-| **RF-TRN-02** | `/` | `TransactionTable.tsx` | Linhas da tabela / lista de transações | `GET /api/transactions/` |
-| **RF-TRN-03** | `/` | `TransactionTable.tsx` | Botão `Editar` na linha da transação | `PUT /api/transactions/<id>/` |
-| **RF-TRN-04** | `/` | `TransactionTable.tsx` | Botão `Excluir` na linha da transação | `DELETE /api/transactions/<id>/` |
+| **RF-TRN-02** | `/transactions` | `TransactionTable.tsx` | Linhas da tabela / lista de transações | `GET /api/transactions/` |
+| **RF-TRN-03** | `/transactions` | `TransactionTable.tsx` | Botão `Editar` na linha da transação | `PUT /api/transactions/<id>/` |
+| **RF-TRN-04** | `/transactions` | `TransactionTable.tsx` | Botão `Excluir` na linha da transação | `DELETE /api/transactions/<id>/` |
 | **RF-TRN-04** | Modal | `ConfirmModal.tsx` | `[data-testid="btn-accept-confirm"]` | `DELETE /api/transactions/<id>/` |
-| **RF-TRN-05** | `/` | `Summary.tsx` | `[data-testid="summary-income"]` | — |
-| **RF-TRN-05** | `/` | `Summary.tsx` | `[data-testid="summary-expense"]` | — |
-| **RF-TRN-05** | `/` | `Summary.tsx` | `[data-testid="summary-total"]` | — |
-| **RF-TRN-06** | `/` | `Transactions.tsx` | `[data-testid="btn-open-filters"]` | — |
+| **RF-TRN-05** | `/transactions` | `Summary.tsx` | `[data-testid="summary-income"]` | — |
+| **RF-TRN-05** | `/transactions` | `Summary.tsx` | `[data-testid="summary-expense"]` | — |
+| **RF-TRN-05** | `/transactions` | `Summary.tsx` | `[data-testid="summary-total"]` | — |
+| **RF-TRN-06** | `/transactions` | `Transactions.tsx` | `[data-testid="btn-open-filters"]` | — |
 | **RF-TRN-06** | Modal | `TransactionFilters.tsx` | `[data-testid="filter-type"]` | — |
 | **RF-TRN-06** | Modal | `TransactionFilters.tsx` | `[data-testid="filter-year"]` | — |
 | **RF-TRN-06** | Modal | `TransactionFilters.tsx` | `[data-testid="filter-category"]` | — |
 | **RF-TRN-06** | Modal | `TransactionFilters.tsx` | `[data-testid="filter-subcategory"]` | — |
 | **RF-TRN-06** | Modal | `Transactions.tsx` | `[data-testid="btn-apply-filters"]` / `[data-testid="btn-clear-filters"]` | — |
-| **RF-TRN-07** | `/` | `Transactions.tsx` | `[data-testid="search-input"]` | — |
+| **RF-TRN-07** | `/transactions` | `Transactions.tsx` | `[data-testid="search-input"]` | — |
 | **RF-DSH-01** | `/dashboard`| `Dashboard.tsx` | Cards de resumo contábil e gráficos anuais | `GET /api/dashboard/?year=YYYY` |
 | **RF-CFG-01** | `/settings` | `Settings.tsx` | Botão Dark Mode: `button:has-text("SOL"), button:has-text("LUA")` | — |
 | **RF-CFG-03** | `/settings` | `Settings.tsx` | Select `#currency` | — |
@@ -394,6 +437,10 @@ A tabela abaixo correlaciona os requisitos funcionais aos seletores semânticos 
 | **RF-CRD-05** | `/credit-cards/invoice/:id` | `InvoiceDetailPage.tsx` | `[data-testid="btn-new-card-expense"]` | `POST /api/credit-cards/transactions/` |
 | **RF-CRD-06** | `/credit-cards/invoice/:id` | `InvoiceDetailPage.tsx` | `[data-testid="btn-edit-expense"]` / `[data-testid="btn-delete-expense"]` | `PATCH\|DELETE /api/credit-cards/transactions/<id>/` |
 | **RF-CRD-07** | `/dashboard` | `Dashboard.tsx` | `[data-testid="card-category-credit-card"]` | `GET /api/dashboard/?year=YYYY` |
+| **RF-HOM-01** | `/` | `Home.tsx` | `[data-testid="welcome-heading"]` | — |
+| **RF-HOM-02** | `/` | `Home.tsx` | `[data-testid="user-role-badge"]` / `[data-testid="card-users"]` | — |
+| **RF-HOM-03** | `/` | `Home.tsx` | `[data-testid="card-dashboard"]`, `[data-testid="card-transactions"]`, `[data-testid="card-credit-cards"]`, `[data-testid="card-settings"]` | — |
+| **RF-HOM-04** | Global | `Layout.tsx` | `nav a` (ordem sequencial de 5 itens para STANDARD e 6 para ADMIN) | — |
 
 ---
 
@@ -408,7 +455,7 @@ Para subsidiar o raciocínio formal do **Agente Planejador Simbólico (Prolog / 
 
 ### 8.2. Operador: `alterar_papel_usuario(Admin, Alvo, PapelAntigo, NovoPapel)`
 - **Pré-condições:** `[autenticado(Admin), papel(Admin, admin), usuario_registrado(Alvo), papel(Alvo, PapelAntigo)]`
-- **Adições:** `[papel(Alvo, NovoPapel), permissao_operacional(Alvo), tela_ativa(Alvo, transactions)]`
+- **Adições:** `[papel(Alvo, NovoPapel), permissao_operacional(Alvo), tela_ativa(Alvo, homepage)]`
 - **Remoções:** `[papel(Alvo, PapelAntigo)]`
 
 ### 8.3. Operador: `criar_transacao(Usuario, Id, Desc, Valor, Tipo, Cat, SubCat, Data)`
@@ -440,3 +487,13 @@ Para subsidiar o raciocínio formal do **Agente Planejador Simbólico (Prolog / 
 - **Pré-condições:** `[autenticado(Usuario), fatura_cartao(FaturaId, Usuario, Desc, Vencimento, Status, Total)]`
 - **Adições:** `[fatura_removida(FaturaId, Usuario), total_faturas_desatualizado(Usuario)]`
 - **Remoções:** `[fatura_cartao(FaturaId, Usuario, Desc, Vencimento, Status, Total)]`
+
+### 8.9. Operador: `acessar_homepage(Usuario, Papel)`
+- **Pré-condições:** `[autenticado(Usuario), permissao_operacional(Usuario), papel_usuario(Usuario, Papel)]`
+- **Adições:** `[tela_ativa(Usuario, homepage), saudacao_exibida(Usuario), cards_funcionais_visiveis(Usuario, Papel), atalho_disponivel(Usuario, dashboard), atalho_disponivel(Usuario, transacoes), atalho_disponivel(Usuario, cartoes_credito), atalho_disponivel(Usuario, configuracoes)]`
+- **Remoções:** `[tela_ativa(Usuario, TelaAnterior)]`
+
+### 8.10. Operador: `navegar_menu_lateral(Usuario, Origem, Destino)`
+- **Pré-condições:** `[autenticado(Usuario), permissao_operacional(Usuario), tela_ativa(Usuario, Origem), item_menu_autorizado(Usuario, Destino)]`
+- **Adições:** `[tela_ativa(Usuario, Destino), item_menu_ativo(Destino)]`
+- **Remoções:** `[tela_ativa(Usuario, Origem), item_menu_ativo(Origem)]`

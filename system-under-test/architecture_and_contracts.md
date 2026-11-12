@@ -154,8 +154,9 @@ Despesa individual contraída pelo cartão de crédito pertencente a uma fatura 
 └── /login                  -> Tela de Login com botão federado do Google
 
 / (Rotas Privadas Protegidas - Requer Autenticação e role != UNASSIGNED)
-├── /                       -> Redireciona / renderiza Transactions (Gestão de Lançamentos)
-├── /dashboard              -> Dashboard Analítico com gráficos ApexCharts e resumos
+├── /                       -> Homepage de Recepção (Boas-vindas e Catálogo de Acesso Rápido)
+├── /transactions           -> Gestão de Lançamentos Financeiros (Transações de Receitas/Despesas)
+├── /dashboard              -> Dashboard Analítico / Relatório Orçamentário Anual
 ├── /credit-cards           -> Visão de Faturas de Cartão (Listagem, Status, Totais)
 ├── /credit-cards/invoice/:id -> Detalhamento e Gestão de Compras da Fatura
 ├── /settings               -> Configurações de Usuário (Moeda, Idioma, Tema)
@@ -164,6 +165,15 @@ Despesa individual contraída pelo cartão de crédito pertencente a uma fatura 
 / (Rotas Administrativas - Requer role == ADMIN)
 └── /users                  -> Painel de Controle e Gestão de Permissões de Usuários
 ```
+
+#### 4.2.1. Hierarquia e Ordenação Estrita do Menu Lateral (Sidebar)
+O componente estrutural `Layout.tsx` define a ordem dos links de navegação (`navItems`) que deve ser mantida de forma idêntica e sem variações:
+1. **Página Inicial** (`/`) - Acessível a `STANDARD` e `ADMIN`.
+2. **Relatório** (`/dashboard`) - Acessível a `STANDARD` e `ADMIN`.
+3. **Transações** (`/transactions`) - Acessível a `STANDARD` e `ADMIN`.
+4. **Cartões de crédito** (`/credit-cards`) - Acessível a `STANDARD` e `ADMIN`.
+5. **Usuários** (`/users`) - Condicional: Renderizado exclusivamente para `ADMIN`.
+6. **Configurações** (`/settings`) - Acessível a `STANDARD` e `ADMIN`.
 
 ### 4.3. Gerenciamento de Sessão e Interceptador Axios (`src/services/api.ts`)
 - **Token Ingestion:** Toda requisição anexa automaticamente o cabeçalho `Authorization: Bearer <accessToken>` recuperado do `localStorage`.
@@ -178,7 +188,16 @@ Despesa individual contraída pelo cartão de crédito pertencente a uma fatura 
 
 Para viabilizar a automação resiliente e a interação via agentes, o frontend conta com seletores semânticos e identificadores explícitos:
 
-#### A. Página de Transações (`/` - `Transactions.tsx`)
+#### A. Página Inicial / Homepage (`/` - `Home.tsx`)
+- `data-testid="welcome-heading"`: Título com saudação nominal amigável (ex.: "Olá, Guilherme!").
+- `data-testid="user-role-badge"`: Badge visual indicativo do papel ativo (`STANDARD` ou `ADMIN`).
+- `data-testid="card-dashboard"`: Card interativo de atalho para o módulo de Relatórios / Dashboard.
+- `data-testid="card-transactions"`: Card interativo de atalho para a gestão de Transações.
+- `data-testid="card-credit-cards"`: Card interativo de atalho para faturas de Cartões de Crédito.
+- `data-testid="card-settings"`: Card interativo de atalho para Configurações do sistema.
+- `data-testid="card-users"`: Card exclusivo para administradores (`ADMIN`) para gerenciamento de usuários.
+
+#### B. Página de Transações (`/transactions` - `Transactions.tsx`)
 - `data-testid="page-title"`: Título principal da página.
 - `data-testid="btn-new-transaction"`: Botão principal para disparar modal de cadastro de transação.
 - `data-testid="search-input"`: Campo de busca reativo em tempo real (filtra por descrição, categoria, subcategoria ou data).
@@ -191,7 +210,7 @@ Para viabilizar a automação resiliente e a interação via agentes, o frontend
   - `ConfirmModal.tsx`: Modal disparado para confirmar descarte de alterações não salvas ou exclusão definitiva de registro.
   - `TransactionTable.tsx`: Tabela de listagem contendo botões de editar e excluir por linha.
 
-#### B. Mapeamento de Categorias de Negócio
+#### C. Mapeamento de Categorias de Negócio
 O sistema adota a taxonomia oficial de categorias e subcategorias:
 - **Moradia:** Aluguel, Energia, Água, Internet.
 - **Alimentação:** Supermercado, Delivery, Restaurante.

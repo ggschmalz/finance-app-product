@@ -32,6 +32,8 @@ Este documento consolida os **17 Operadores Lógicos STRIPS** derivados das Hist
 | **US-CRD-05** | `lancar_gasto_fatura(Usuario, FaturaId, GastoId, Desc, Valor, Cat, Data)` | Inclusão de compra na fatura e recálculo reativo do total |
 | **US-CRD-06** | `excluir_gasto_fatura(Usuario, FaturaId, GastoId, Valor)` | Remoção individual de item da fatura com abatimento do valor |
 | **US-CRD-07** | `apropriar_faturas_dashboard(Usuario, Ano)` | Consolidação contábil no Dashboard por regime de vencimento (M+1) |
+| **US-HOM-01** | `acessar_homepage(Usuario, Papel)` | Acesso e recepção na Homepage com catálogo de cards customizado por perfil |
+| **US-HOM-02** | `navegar_menu_lateral(Usuario, Origem, Destino)` | Navegação estruturada e ordenação estrita do menu lateral |
 | **AUX-NAV-01** | `navegar_para_tela(Usuario, TelaOrigem, TelaDestino)` | Navegação entre telas do sistema (transactions, dashboard, settings, credit_cards) |
 
 ---
@@ -409,5 +411,37 @@ operador(navegar_para_tela(Usuario, TelaOrigem, TelaDestino),
     [autenticado(Usuario), permissao_operacional(Usuario), tela_ativa(Usuario, TelaOrigem)],
     [tela_ativa(Usuario, TelaDestino)],
     [tela_ativa(Usuario, TelaOrigem)]
+).
+```
+
+---
+
+## 8. Operadores do Módulo de Recepção, Navegação e Homepage (HOM)
+
+### 8.1. Operador: `acessar_homepage(Usuario, Papel)`
+* **História de Uso Referenciada:** US-HOM-01
+* **Pré-condições:** `[autenticado(Usuario), permissao_operacional(Usuario), papel(Usuario, Papel)]`
+* **Pós-condições (Adições):** `[tela_ativa(Usuario, homepage), saudacao_exibida(Usuario), cards_funcionais_visiveis(Usuario, Papel), atalho_disponivel(Usuario, dashboard), atalho_disponivel(Usuario, transacoes), atalho_disponivel(Usuario, cartoes_credito), atalho_disponivel(Usuario, configuracoes)]`
+* **Pós-condições (Remoções):** `[tela_ativa(Usuario, TelaAnterior)]`
+
+```prolog
+operador(acessar_homepage(Usuario, Papel),
+    [autenticado(Usuario), permissao_operacional(Usuario), papel(Usuario, Papel)],
+    [tela_ativa(Usuario, homepage), saudacao_exibida(Usuario), cards_funcionais_visiveis(Usuario, Papel), atalho_disponivel(Usuario, dashboard), atalho_disponivel(Usuario, transacoes), atalho_disponivel(Usuario, cartoes_credito), atalho_disponivel(Usuario, configuracoes)],
+    [tela_ativa(Usuario, TelaAnterior)]
+).
+```
+
+### 8.2. Operador: `navegar_menu_lateral(Usuario, Origem, Destino)`
+* **História de Uso Referenciada:** US-HOM-02
+* **Pré-condições:** `[autenticado(Usuario), permissao_operacional(Usuario), tela_ativa(Usuario, Origem), item_menu_autorizado(Usuario, Destino)]`
+* **Pós-condições (Adições):** `[tela_ativa(Usuario, Destino), item_menu_ativo(Destino)]`
+* **Pós-condições (Remoções):** `[tela_ativa(Usuario, Origem), item_menu_ativo(Origem)]`
+
+```prolog
+operador(navegar_menu_lateral(Usuario, Origem, Destino),
+    [autenticado(Usuario), permissao_operacional(Usuario), tela_ativa(Usuario, Origem), item_menu_autorizado(Usuario, Destino)],
+    [tela_ativa(Usuario, Destino), item_menu_ativo(Destino)],
+    [tela_ativa(Usuario, Origem), item_menu_ativo(Origem)]
 ).
 ```
